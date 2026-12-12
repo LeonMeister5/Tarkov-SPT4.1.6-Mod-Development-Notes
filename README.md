@@ -1,15 +1,44 @@
 # SPT Mod Development Notes
 
-基于 SPT 4.1.6 的个人开发经验与 AI 协作手册，主要记录 Windows PowerShell、C#、BepInEx、Harmony、SPT 服务端及 GitHub 发布实践。
+[简体中文](README.zh-CN.md)
 
-- [开发流程与效率规范](DEVELOPMENT_WORKFLOW.md)：从需求到一键安装、日志、测试、发布与跨会话交接。
-- [SPT 技术笔记](SPT_TECHNICAL_NOTES.md)：项目案例、真实接口、数据结构和故障排查。
+Practical development notes and AI-assisted engineering workflows based on SPT 4.1.6, covering Windows PowerShell, C#, BepInEx, Harmony, SPT server development, debugging, and GitHub releases.
 
-## 实践项目
 
-- [PocketFirst](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-PocketFirst)
-- [AutoHotkeys](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-AutoHotkeys)
-- [LocalBroker / QuickEquip](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-LocalBroker-AutomaticEquipGearMedicine)
-- [Stash Weapon Controls](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-StashFireSelector)
+## Quick Start — For AI-Assisted Development
 
-本文档依据开发期间的源码快照、日志和用户验收记录整理，并非官方 API 文档。不同 SPT 版本需重新确认接口；示例仅用于本地游戏 Mod。没有附带游戏程序集、反编译游戏源码、个人存档或任何凭据。本文档中的改进建议不等于已实现功能。
+Using ChatGPT, Codex, Claude Code, or another coding agent? Copy the following prompt into your development session:
+
+```text
+Use https://github.com/LeonMeister5/Tarkov-SPT4.1.6-Mod-Development-Notes as a development reference.
+Read AGENTS.md, DEVELOPMENT_WORKFLOW.md, and the relevant sections of
+SPT_TECHNICAL_NOTES.md before implementing changes.
+Follow the established development conventions and verify all APIs
+against the actual installed SPT version.
+Treat the documented paths as examples; adapt them to my environment.
+Inspect the relevant open-source project linked below for implementation examples.
+```
+
+If your agent cannot access GitHub, download the repository and provide the three files directly. These notes are a reference, not a replacement for inspecting the actual game assemblies and project source.
+
+## Open-source projects & implementation examples
+
+These projects by [LeonMeister5](https://github.com/LeonMeister5) provide practical source-code references for developers and AI coding agents working with SPT 4.1.6. Use the implementation alongside the notes to understand real integration patterns, rather than relying on API names alone.
+
+| Project | What to study |
+| --- | --- |
+| [Stash Weapon Controls](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-StashFireSelector) | Weapon inspection UI, client/server routes, persistent settings, optics and shooting-range clone mapping. |
+| [LocalBroker / QuickEquip](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-LocalBroker-AutomaticEquipGearMedicine) | Data-driven traders, equipment boxes, weekly quests and inventory transaction patterns. |
+| [PocketFirst](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-PocketFirst) | Scoped Harmony patches, magazine placement priorities and asynchronous game methods. |
+| [AutoHotkeys](https://github.com/LeonMeister5/Tarkov-SPT4.1.6-AutoHotkeys) | Raid lifecycle hooks, automatic item binding and inventory network operations. |
+
+**For AI agents:** inspect the relevant repository's actual source files, project references, configuration and release history before adapting an implementation. Prefer the smallest relevant example; verify signatures against the installed game version, and respect each repository's license. Historical experiments and published versions may differ. If the notes or mods help your development, a GitHub star is appreciated.
+
+## Documentation
+
+- [Development workflow](DEVELOPMENT_WORKFLOW.md): requirements, reproducible builds, one-command installation, diagnostics, testing, releases, and session handoffs.
+- [Technical notes](SPT_TECHNICAL_NOTES.md): observed APIs, data structures, project case studies, and troubleshooting.
+- [AGENTS.md](AGENTS.md): concise instructions for AI coding agents. Read this first when using this repository as a development reference.
+- [Original Chinese documentation](docs/zh-CN/README.md): preserved source notes.
+
+These notes are based on development snapshots, logs, and user acceptance reports, not official API documentation. Recheck interfaces against the installed SPT version. Examples concern local single-player mods. No game assemblies, decompiled game source, private profiles, or credentials are distributed here. Proposed improvements are not necessarily implemented.
