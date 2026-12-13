@@ -16,18 +16,47 @@
 以下模板假设 ZIP 已下载至 Downloads，且其根目录含 Install.ps1。真实交付时替换为准确的文件名和脚本参数。
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$dir = Join-Path $env:USERPROFILE 'Downloads'
-$name = 'ExampleMod-v0.1.0'
-$zip = Join-Path $dir "$name.zip"
-$src = Join-Path $dir $name
-if (!(Test-Path -LiteralPath $zip)) { throw "ZIP missing: $zip" }
-Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$src\Install.ps1"
-if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+& {
+    $ErrorActionPreference = 'Stop'
+    $dir = Join-Path $env:USERPROFILE 'Downloads'
+    $name = 'ExampleMod-v0.1.0'
+    $zip = Join-Path $dir "$name.zip"
+    $src = Join-Path $dir $name
+    if (!(Test-Path -LiteralPath $zip)) { throw "ZIP missing: $zip" }
+    Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$src\Install.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+}
 ```
 
 开发版应使用独立版本目录；如果要重试相同 ZIP，最好解压到全新目录，避免旧文件残留。不要关闭系统全局执行策略；这里的 Bypass 仅作用于该次 PowerShell 进程。游戏与服务端先关闭。下载公开 GitHub 资产时可使用 `Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip`，其中 URL 必须为真实已确认的下载地址；聊天附件通常先通过界面下载，不编造 URL。
+
+## 2.1. 多步骤命令必须失败即停止
+
+所有可整块复制的多步骤命令必须使用 `& { ... }` 包裹，在块内设置 `$ErrorActionPreference = 'Stop'`。Windows PowerShell 5.1 交互式终端中，单独提交的命令即使抛出异常，后续命令仍可能继续执行。Git、dotnet、ilspycmd、gh、powershell.exe 等原生命令必须立即检查 `$LASTEXITCODE`，非零时抛出异常（明确有特殊退出码约定的命令除外）。不能只靠 ErrorActionPreference。操作前检查目标路径与仓库根目录；失败后禁止继续解压、安装、暂存、提交、发布。停止不等于自动回滚，仍需独立备份。
+
+实际案例：HTTPS clone 报 `Recv failure: Connection was reset`，后续 Set-Location 失败，Get-ChildItem 意外列出了 `C:\Windows\System32`。这不是项目故障。将所有依赖步骤置于同一个执行块可避免这种连锁错误。
+
+**LeonMeister5 本人的 Git 操作优先使用 SSH**，因为 HTTPS Git 连接曾失败。其他开发者按自身环境选择。普通网页与 Release 资产下载仍可用 HTTPS；不要通过关闭 TLS 校验解决网络问题。
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $name = 'YourRepository'
+    $repo = Join-Path $env:USERPROFILE "Desktop\$name"
+    if (Test-Path -LiteralPath $repo) { throw "Target already exists: $repo" }
+    git clone "git@github.com:LeonMeister5/$name.git" $repo
+    if ($LASTEXITCODE -ne 0) { throw 'Clone failed' }
+    Set-Location -LiteralPath $repo
+    $root = git rev-parse --show-toplevel
+    if ($LASTEXITCODE -ne 0) { throw 'Not a Git repository' }
+    if ((Resolve-Path -LiteralPath $root).Path -ne (Resolve-Path -LiteralPath $repo).Path) { throw 'Unexpected repository root' }
+    git status --short
+    if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+}
+```
+
+SSH clone 会自动设置 SSH origin。已有 HTTPS 仓库先用 `git remote -v` 核对远程地址与仓库身份，再执行 `git remote set-url origin git@github.com:LeonMeister5/YourRepository.git`，立即检查退出码。SSH 需要事先配置 GitHub 密钥。`ssh -T git@github.com` 可用于验证身份（GitHub 不提供 shell，即使认证成功也可能返回 1）。Push 失败不得继续发布。
 
 ## 3. 构建、备份、校验
 
@@ -37,12 +66,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
 - 检查 `$LASTEXITCODE`，不能仅凭 PowerShell 未抛异常就当作编译成功。记录完整输出，失败时停止覆盖；安装后核对哈希，异常时恢复备份。
 
 ```powershell
-$dir = "$env:USERPROFILE\Downloads"
-$log = "$dir\ExampleMod-Build.log"
-dotnet build .\ExampleMod.csproj -c Release *> $log
-$code = $LASTEXITCODE
-Get-Content $log -Tail 35
-if ($code -ne 0) { explorer.exe /select,"$log"; throw "Build failed: $code" }
+& {
+    $ErrorActionPreference = 'Stop'
+    $dir = "$env:USERPROFILE\Downloads"
+    $log = "$dir\ExampleMod-Build.log"
+    dotnet build .\ExampleMod.csproj -c Release *> $log
+    $code = $LASTEXITCODE
+    Get-Content $log -Tail 35
+    if ($code -ne 0) { explorer.exe /select,"$log"; throw "Build failed: $code" }
+}
 ```
 
 ```powershell
@@ -56,20 +88,29 @@ Get-FileHash -Algorithm SHA256 -LiteralPath $builtDll,$installedDll
 本次用 ILSpy CLI 从已有 Mod DLL 恢复源码，再对照实际安装版本的游戏程序集确定接口。
 
 ```powershell
-dotnet tool install --global ilspycmd
-# 已安装时使用：dotnet tool update --global ilspycmd
-ilspycmd --version
+& {
+    $ErrorActionPreference = 'Stop'
+    dotnet tool install --global ilspycmd
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    # 已安装时使用：dotnet tool update --global ilspycmd
+    ilspycmd --version
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+}
 ```
 
 本次记录的 ilspycmd 版本为 11.2.0.10050。以下仅在本机进行，反编译游戏程序集不作为公共仓库内容：
 
 ```powershell
-$root = "$env:USERPROFILE\Desktop\SPT"
-$out = "$env:USERPROFILE\Downloads\SPT-Inspection"
-New-Item -ItemType Directory -Path $out -Force | Out-Null
-$asm = Join-Path $root 'EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'
-if (!(Test-Path $asm)) { throw "Check actual assembly path: $asm" }
-ilspycmd -t 'EFT.Animations.ProceduralWeaponAnimation' $asm | Out-File "$out\ProceduralWeaponAnimation.cs" -Encoding utf8
+& {
+    $ErrorActionPreference = 'Stop'
+    $root = "$env:USERPROFILE\Desktop\SPT"
+    $out = "$env:USERPROFILE\Downloads\SPT-Inspection"
+    New-Item -ItemType Directory -Path $out -Force | Out-Null
+    $asm = Join-Path $root 'EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'
+    if (!(Test-Path $asm)) { throw "Check actual assembly path: $asm" }
+    ilspycmd -t 'EFT.Animations.ProceduralWeaponAnimation' $asm | Out-File "$out\ProceduralWeaponAnimation.cs" -Encoding utf8
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+}
 ```
 
 恢复项目可用 `ilspycmd -p -o $out $dll`。先恢复原功能的可编译基线，再新增需求。反编译不是原始工程：生成的辅助类型、非法标识符、闭包、泛型及引用路径经常需要修复。一次处理同类编译错误，保存每轮日志；不要同时重写业务逻辑。
@@ -92,11 +133,14 @@ Stash Weapon Controls 实例：先做战术设备独立开关/模式；再做单
 优先提供一键提取相关日志的命令，不要求用户上传几 MB 的全部日志或截图一长串错误。首次排查保留异常上下文。
 
 ```powershell
-$log = "$env:USERPROFILE\Desktop\SPT\BepInEx\LogOutput.log"
-$out = "$env:USERPROFILE\Downloads\WeaponControls-Debug.log"
-Select-String -LiteralPath $log -Pattern 'StashSightControls|stashsightcontrols' -Context 0,4 |
-    Out-File -LiteralPath $out -Encoding UTF8
-explorer.exe /select,"$out"
+& {
+    $ErrorActionPreference = 'Stop'
+    $log = "$env:USERPROFILE\Desktop\SPT\BepInEx\LogOutput.log"
+    $out = "$env:USERPROFILE\Downloads\WeaponControls-Debug.log"
+    Select-String -LiteralPath $log -Pattern 'StashSightControls|stashsightcontrols' -Context 0,4 |
+        Out-File -LiteralPath $out -Encoding UTF8
+    explorer.exe /select,"$out"
+}
 ```
 
 好的日志包含：操作名、实际参数、服务端响应、异常栈、目标状态及回读状态；不要记录密钥或整份人物存档。HTTP 请求成功与业务成功分开，编译成功与功能成功分开。筛选日志仍不足时，再索取明确的类型源码或完整构建日志。
@@ -116,16 +160,21 @@ LocalBroker 更新预设时优先更新 `weapon-presets.json`、`omega-loadouts.
 - 发布前检查 ZIP 根目录、分离客户端/服务端的安装路径、依赖、重复 Mod 冲突、首次加载延迟及已知限制。尊重第三方许可证，保留必要版权声明，不误称官方发布。
 
 ```powershell
-Set-Location "$env:USERPROFILE\Desktop\YourRepository"
-git status --short
-git diff --stat
-# Review changed files before staging
-git add README.md CHANGELOG.md source Build.ps1
-if ($LASTEXITCODE -ne 0) { throw 'git add failed' }
-git commit -m "Release v0.2.1 - Describe the actual change"
-if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
-git push origin main
-if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+& {
+    $ErrorActionPreference = 'Stop'
+    Set-Location "$env:USERPROFILE\Desktop\YourRepository"
+    git status --short
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    git diff --stat
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    # Review changed files before staging
+    git add README.md CHANGELOG.md source Build.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'git add failed' }
+    git commit -m "Release v0.2.1 - Describe the actual change"
+    if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+}
 ```
 
 Release Notes 简洁列出新增功能、兼容版本、安装方式、已知问题及测试范围。若用户明确跳过测试，不能写成已验证。GitHub 搜索关键词放在功能描述、README 与适度的上游致谢中即可，不应抢占自己项目的定位或保证搜索排名。

@@ -31,6 +31,13 @@ The following are the author's defaults, not universal requirements. Confirm act
 - Release tested binaries when available; document source-to-binary provenance. Review Git diff, preserve `.git` and license notices, and exclude private profiles, credentials, game assemblies, decompiled game source, logs and temporary artifacts.
 - Do not claim remote publication unless the push or release was actually confirmed. Disclose known issues and skipped tests.
 
+## Fail-fast PowerShell and Git transport
+
+- Every copy-paste multi-step operation must be enclosed in one `& { ... }` script block, with `$ErrorActionPreference = 'Stop'` inside. Separate commands pasted into an interactive PowerShell 5.1 prompt can continue after a previous command throws.
+- Immediately check `$LASTEXITCODE` after each native executable (`git`, `dotnet`, `ilspycmd`, `gh`, `powershell.exe`, etc.); throw on a nonzero exit code unless the command explicitly documents an expected alternative. Capture the exit code before any other native command. Never rely on `$ErrorActionPreference` alone for native errors in Windows PowerShell 5.1.
+- Validate paths and prerequisites before writing; stop on clone, directory-change, extraction, build, commit or push failure. Verify the expected Git repository root before staging or publishing. Do not run subsequent steps in a different directory after a failed clone. Fail-fast is not automatic rollback.
+- For LeonMeister5 personally, prefer SSH for Git clone/fetch/push (`git@github.com:LeonMeister5/<repo>.git`): HTTPS Git connections have failed with `Recv failure: Connection was reset`. Preserve an existing SSH remote; if needed, explicitly set it to the correct SSH URL after verifying repository identity. Do not assume another developer has SSH configured. SSH preference concerns Git transport, not ordinary HTTPS web pages or release-asset downloads.
+
 ## Session handoff
 
 Record the current source archive, last verified version, actual installation paths, latest relevant log, acceptance criteria, unresolved issue, and next minimal test. Keep proposed work separate from completed work.

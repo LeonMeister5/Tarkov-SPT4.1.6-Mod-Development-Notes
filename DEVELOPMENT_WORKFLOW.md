@@ -16,18 +16,47 @@ Scope: Windows PowerShell 5.1, SPT 4.1.6 and .NET SDK 10. These conventions also
 This template assumes the ZIP has been downloaded to Downloads and contains Install.ps1 at its root. Substitute the actual filename and parameters.
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$dir = Join-Path $env:USERPROFILE 'Downloads'
-$name = 'ExampleMod-v0.1.0'
-$zip = Join-Path $dir "$name.zip"
-$src = Join-Path $dir $name
-if (!(Test-Path -LiteralPath $zip)) { throw "ZIP missing: $zip" }
-Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$src\Install.ps1"
-if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+& {
+    $ErrorActionPreference = 'Stop'
+    $dir = Join-Path $env:USERPROFILE 'Downloads'
+    $name = 'ExampleMod-v0.1.0'
+    $zip = Join-Path $dir "$name.zip"
+    $src = Join-Path $dir $name
+    if (!(Test-Path -LiteralPath $zip)) { throw "ZIP missing: $zip" }
+    Expand-Archive -LiteralPath $zip -DestinationPath $src -Force
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$src\Install.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+}
 ```
 
 Use version-specific development directories. For retries, extract to a fresh directory to avoid stale files. Do not disable system-wide execution policy; Bypass here applies to one process only. Close the game and server first. For a confirmed public GitHub asset URL, use `Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip`. Chat attachments normally require downloading through the UI; never fabricate a URL.
+
+## 2.1. Fail-fast command blocks (mandatory for multi-step operations)
+
+Always wrap a complete copy-paste operation in `& { ... }`. In Windows PowerShell 5.1, a failed command or `throw` at the interactive prompt does not prevent subsequent separately submitted commands from running. `$ErrorActionPreference = 'Stop'` handles PowerShell errors, but native executables require immediate `$LASTEXITCODE` checks. Capture the exit code before another native command. Do not disable TLS verification to fix networking. Stop before extraction, installation, staging or publishing if a prerequisite fails; validate the actual target path and Git root. A stopped script does not undo completed actions: maintain backups separately.
+
+Incident: an HTTPS clone failed with `Recv failure: Connection was reset`; subsequent `Set-Location` failed and `Get-ChildItem` listed `C:\Windows\System32`. No project was cloned. Avoid this failure cascade by using one invocation block.
+
+For LeonMeister5, use SSH first for Git operations, since HTTPS Git connections have failed. Other developers should choose a transport appropriate to their setup. SSH does not replace ordinary HTTPS release downloads. Example (substitute the actual repository name):
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $name = 'YourRepository'
+    $repo = Join-Path $env:USERPROFILE "Desktop\$name"
+    if (Test-Path -LiteralPath $repo) { throw "Target already exists: $repo" }
+    git clone "git@github.com:LeonMeister5/$name.git" $repo
+    if ($LASTEXITCODE -ne 0) { throw 'Clone failed' }
+    Set-Location -LiteralPath $repo
+    $root = git rev-parse --show-toplevel
+    if ($LASTEXITCODE -ne 0) { throw 'Not a Git repository' }
+    if ((Resolve-Path -LiteralPath $root).Path -ne (Resolve-Path -LiteralPath $repo).Path) { throw 'Unexpected repository root' }
+    git status --short
+    if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+}
+```
+
+An SSH clone sets `origin` to SSH automatically. For an existing HTTPS clone, verify `git remote -v` and repository identity before running `git remote set-url origin git@github.com:LeonMeister5/YourRepository.git`; check the exit code immediately. SSH requires a configured GitHub key. `ssh -T git@github.com` can confirm authentication (GitHub may return exit code 1 even on successful authentication because shell access is not provided). Do not publish or proceed after a failed push.
 
 ## 3. Build, backup and verification
 
@@ -37,12 +66,15 @@ Use version-specific development directories. For retries, extract to a fresh di
 - Check `$LASTEXITCODE`; absence of a PowerShell exception does not establish native command success. Save complete output, stop on build failure, compare hashes after installation, and restore the backup if needed.
 
 ```powershell
-$dir = "$env:USERPROFILE\Downloads"
-$log = "$dir\ExampleMod-Build.log"
-dotnet build .\ExampleMod.csproj -c Release *> $log
-$code = $LASTEXITCODE
-Get-Content $log -Tail 35
-if ($code -ne 0) { explorer.exe /select,"$log"; throw "Build failed: $code" }
+& {
+    $ErrorActionPreference = 'Stop'
+    $dir = "$env:USERPROFILE\Downloads"
+    $log = "$dir\ExampleMod-Build.log"
+    dotnet build .\ExampleMod.csproj -c Release *> $log
+    $code = $LASTEXITCODE
+    Get-Content $log -Tail 35
+    if ($code -ne 0) { explorer.exe /select,"$log"; throw "Build failed: $code" }
+}
 ```
 
 ```powershell
@@ -56,20 +88,29 @@ Check archive integrity, entry scripts and file manifest. Matching hashes establ
 ILSpy CLI was used to recover existing mod source and inspect interfaces in the actual installed game version.
 
 ```powershell
-dotnet tool install --global ilspycmd
-# If already installed: dotnet tool update --global ilspycmd
-ilspycmd --version
+& {
+    $ErrorActionPreference = 'Stop'
+    dotnet tool install --global ilspycmd
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    # If already installed: dotnet tool update --global ilspycmd
+    ilspycmd --version
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+}
 ```
 
 Recorded ilspycmd version: 11.2.0.10050. Inspect game assemblies locally; do not publish decompiled game source.
 
 ```powershell
-$root = "$env:USERPROFILE\Desktop\SPT"
-$out = "$env:USERPROFILE\Downloads\SPT-Inspection"
-New-Item -ItemType Directory -Path $out -Force | Out-Null
-$asm = Join-Path $root 'EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'
-if (!(Test-Path $asm)) { throw "Check actual assembly path: $asm" }
-ilspycmd -t 'EFT.Animations.ProceduralWeaponAnimation' $asm | Out-File "$out\ProceduralWeaponAnimation.cs" -Encoding utf8
+& {
+    $ErrorActionPreference = 'Stop'
+    $root = "$env:USERPROFILE\Desktop\SPT"
+    $out = "$env:USERPROFILE\Downloads\SPT-Inspection"
+    New-Item -ItemType Directory -Path $out -Force | Out-Null
+    $asm = Join-Path $root 'EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'
+    if (!(Test-Path $asm)) { throw "Check actual assembly path: $asm" }
+    ilspycmd -t 'EFT.Animations.ProceduralWeaponAnimation' $asm | Out-File "$out\ProceduralWeaponAnimation.cs" -Encoding utf8
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+}
 ```
 
 Recover a project with `ilspycmd -p -o $out $dll`. First restore a compilable baseline retaining original behavior. Recovered source is not the original project: generated helper types, invalid identifiers, closures, generics and reference paths often need repairs. Fix related compiler errors together, retain each build log, and do not rewrite business logic at the same time.
@@ -92,11 +133,14 @@ Stash Weapon Controls example: independent tactical power/mode first, then indiv
 Provide a one-command log extraction instead of requesting megabytes of unrelated logs or long screenshots. Preserve exception context during initial diagnosis.
 
 ```powershell
-$log = "$env:USERPROFILE\Desktop\SPT\BepInEx\LogOutput.log"
-$out = "$env:USERPROFILE\Downloads\WeaponControls-Debug.log"
-Select-String -LiteralPath $log -Pattern 'StashSightControls|stashsightcontrols' -Context 0,4 |
-    Out-File -LiteralPath $out -Encoding UTF8
-explorer.exe /select,"$out"
+& {
+    $ErrorActionPreference = 'Stop'
+    $log = "$env:USERPROFILE\Desktop\SPT\BepInEx\LogOutput.log"
+    $out = "$env:USERPROFILE\Downloads\WeaponControls-Debug.log"
+    Select-String -LiteralPath $log -Pattern 'StashSightControls|stashsightcontrols' -Context 0,4 |
+        Out-File -LiteralPath $out -Encoding UTF8
+    explorer.exe /select,"$out"
+}
 ```
 
 Useful logs include operation names, actual parameters, business responses, exception stacks, intended state and readback. Never log secrets or whole private profiles. Distinguish HTTP success from application success and compilation from functional success. If focused logs are insufficient, request the relevant type definition or complete build log.
@@ -116,16 +160,21 @@ Separate defaults from explicit user choices. Put general defaults in the genera
 - Verify ZIP layout, client/server destinations, dependencies, duplicate-mod conflicts, first-load delay and known limitations. Preserve third-party notices and do not imply official upstream endorsement.
 
 ```powershell
-Set-Location "$env:USERPROFILE\Desktop\YourRepository"
-git status --short
-git diff --stat
-# Review changed files before staging
-git add README.md CHANGELOG.md source Build.ps1
-if ($LASTEXITCODE -ne 0) { throw 'git add failed' }
-git commit -m "Release v0.2.1 - Describe the actual change"
-if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
-git push origin main
-if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+& {
+    $ErrorActionPreference = 'Stop'
+    Set-Location "$env:USERPROFILE\Desktop\YourRepository"
+    git status --short
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    git diff --stat
+    if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    # Review changed files before staging
+    git add README.md CHANGELOG.md source Build.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'git add failed' }
+    git commit -m "Release v0.2.1 - Describe the actual change"
+    if ($LASTEXITCODE -ne 0) { throw 'Commit failed' }
+    git push origin main
+    if ($LASTEXITCODE -ne 0) { throw 'Push failed' }
+}
 ```
 
 Release notes should describe features, compatibility, installation, known issues and test coverage. If testing was skipped, say so. Use relevant search terms and proportionate upstream attribution without displacing the project's own identity or promising search ranking.

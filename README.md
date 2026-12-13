@@ -17,6 +17,8 @@ Follow the established development conventions and verify all APIs
 against the actual installed SPT version.
 Treat the documented paths as examples; adapt them to my environment.
 Inspect the relevant open-source project linked below for implementation examples.
+Wrap multi-step PowerShell commands in one & { ... } block; stop immediately on errors and check native exit codes.
+Use SSH for Git operations when working in LeonMeister5's environment.
 ```
 
 If your agent cannot access GitHub, download the repository and provide the three files directly. These notes are a reference, not a replacement for inspecting the actual game assemblies and project source.
