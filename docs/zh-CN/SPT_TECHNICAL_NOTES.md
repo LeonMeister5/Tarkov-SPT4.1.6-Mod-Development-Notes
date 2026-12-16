@@ -42,7 +42,7 @@ Harmony 的 Prefix 用于前置拦截或受控替代；Postfix 用于扩展原�
 
 ## 5. LocalBroker：数据驱动商人与任务
 
-已检查的恢复源码包含以下功能边界：
+当前维护的 LocalBroker 源码包含以下功能边界：
 
 | 源码模块 | 接口或责任 |
 |---|---|
@@ -56,7 +56,7 @@ Harmony 的 Prefix 用于前置拦截或受控替代；Postfix 用于扩展原�
 
 当前配置快照存在 `alpha-equipment.json`、`barters.json`、`kits.json`、`manual-prices.json`、`materials.json`、`medical-kit.json`、`omega-loadouts.json`、`prices.json`、`weapon-presets.json`、`weekly-missions.json` 等。配置比硬编码更便于调整；更新武器预设不等于重写经济或任务机制。
 
-注意：恢复源码是历史快照，不代表当前所有 DLL 的完整可复现源码；未重新验证 LocalBroker 的全部构建和功能。不能从模块名推断全部行为。
+维护者确认，当前 LocalBroker 仓库与本地运行版本所用代码一致，已在 SPT 4.1.6 中多次编译和实际测试，应作为有效的开发基线。新增改动仍需正常验证接口、编译及运行结果；不能仅从模块名推断全部行为。
 
 ## 6. QuickEquip：使用事务式库存操作
 
