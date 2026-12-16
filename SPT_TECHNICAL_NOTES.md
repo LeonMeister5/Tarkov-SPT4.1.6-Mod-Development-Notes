@@ -42,7 +42,7 @@ Collect candidates from `TacticalVest` and `Pockets` in `InventoryController.Inv
 
 ## 5. LocalBroker: data-driven traders and quests
 
-Recovered source snapshots contain the following boundaries:
+The maintained LocalBroker source contains the following boundaries:
 
 | Module | Interface or responsibility |
 |---|---|
@@ -56,7 +56,7 @@ Recovered source snapshots contain the following boundaries:
 
 Configuration snapshots contain `alpha-equipment.json`, `barters.json`, `kits.json`, `manual-prices.json`, `materials.json`, `medical-kit.json`, `omega-loadouts.json`, `prices.json`, `weapon-presets.json`, `weekly-missions.json` and others. Configuration is easier to adjust than hardcoded behavior. Updating weapon presets does not require rewriting the economy or quest mechanism.
 
-Recovered source is a historical snapshot, not necessarily complete reproducible source for every installed DLL. LocalBroker was not comprehensively rebuilt and retested for these notes. Do not infer complete behavior from module names.
+The maintainer confirms that the current LocalBroker repository matches the locally running codebase and has been repeatedly compiled and tested in SPT 4.1.6. Use it as the active development baseline. Verify new changes and actual API signatures as usual; do not infer complete behavior from module names.
 
 ## 6. QuickEquip: transactional inventory operations
 
