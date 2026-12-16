@@ -6,7 +6,7 @@ Use this repository as an engineering reference for local SPT mods, not as a gua
 
 - Inspect the latest target source, installed version, actual assembly signatures, call sites, and logs before proposing a patch. Never invent API signatures, template IDs, paths, or test results.
 - Establish a compilable baseline before adding features. Keep unrelated behavior unchanged. Prefer JSON-only updates when sufficient.
-- Treat decompiled code as recovered source, not the original project. Fix compilation separately from behavior changes.
+- Treat the current LocalBroker repository as the maintained, build-tested development baseline, per the maintainer. Do not downgrade its reliability based on its historical provenance. For newly recovered code in other projects, establish a compilable baseline before changing behavior.
 - Keep client UI, request transport, application validation, persistence, client readback, and runtime behavior distinct. HTTP success is not business success; UI selection is not runtime proof.
 - Respect explicit user preferences over defaults. Scope runtime patches to the intended local player and lifecycle. Preserve normal in-raid behavior when editing stash controls.
 - For inventory changes, validate item trees and placement, use isolated trial state where appropriate, and commit only after success. Verify rollback and isolation rather than assuming them.
